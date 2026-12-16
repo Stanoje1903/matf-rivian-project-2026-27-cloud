@@ -46,6 +46,8 @@ functions:
     memorySize: 256
     environment:
       OCM_API_KEY: ${env:OCM_API_KEY}
+    events:
+      - schedule: rate(24 hours)
 
 resources:
   Resources:
