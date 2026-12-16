@@ -1,142 +1,193 @@
-const API_URL = new URLSearchParams(location.search).get("api");
-
-const SERBIA_CENTER = [44.0165, 21.0059];
-const INITIAL_ZOOM = 7;
-
-const status = document.querySelector("#status");
-const searchForm = document.querySelector("#search");
-const townInput = document.querySelector("#town");
-
-const map = L.map("map").setView(SERBIA_CENTER, INITIAL_ZOOM);
-
+const api = new URLSearchParams(location.search).get("api");
+const element = id => document.getElementById(id);
+const cities = element("cities");
+const town = element("town");
+const results = element("results");
+const message = element("status");
+const verified = element("verified");
+const minimum = element("minimum");
+const map = L.map("map", { zoomControl: false, zoomAnimation: false }).setView([44.02, 21], 7);
+L.control.zoom({position: "topright"}).addTo(map);
 L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-    attribution: "&copy; OpenStreetMap contributors",
+    maxZoom: 19,
+    attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
 }).addTo(map);
 
-const markers = L.layerGroup().addTo(map);
+const bolt = '<svg width="20" height="23" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M14 1 3 14h8l-1 9 11-14h-8z"/></svg>';
+const markers = L.markerClusterGroup ? L.markerClusterGroup({
+    animate: false, maxClusterRadius: 44,
+    showCoverageOnHover: false,
+    iconCreateFunction: group => L.divIcon({
+        className: "group", iconSize: [40, 40], html: String(group.getChildCount())
+    })
+}) : L.featureGroup();
+markers.addTo(map);
 
-const displayValue = (value) => {
-    if (value === null || value === undefined ||
-        String(value).trim() === "") {
-        return "N/A";
+let current = [];
+let national = null;
+let requestId = 0;
+const names = new Map();
+
+function text(tag, value, className = "") {
+    const node = document.createElement(tag);
+    node.textContent = String(value ?? "").trim() || "N/A";
+    node.className = className;
+    return node;
+}
+
+function cityLabel(key) {
+    return names.get(key) || key?.replace(/(^|\s)\S/g, s => s.toUpperCase()) || "N/A";
+}
+
+function formatTime(value) {
+    const date = new Date(value);
+    return !value || isNaN(date) ? "N/A" : date.toLocaleString("sr-Latn-RS", {
+        day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit"
+    });
+}
+
+function buildMenu(items) {
+    const counts = new Map();
+    names.clear();
+    for (const c of items) {
+        const key = c.town || "_missing";
+        counts.set(key, (counts.get(key) || 0) + 1);
+        const raw = c.townRaw?.trim();
+        if (raw && /[čćđžš]/i.test(raw) && !/municipality/i.test(raw)) names.set(key, raw);
     }
-
-    return String(value).trim();
-};
-
-const verificationStatus = (value) => {
-    if (value === true) {
-        return "Da";
+    names.set("_missing", "Bez grada");
+    cities.replaceChildren(new Option("Cela Srbija (" + items.length + ")", ""));
+    const keys = [...counts.keys()].sort((a,b) => cityLabel(a).localeCompare(cityLabel(b), "sr-Latn"));
+    for (const key of keys) {
+        cities.add(new Option(cityLabel(key) + " (" + counts.get(key) + ")", key));
     }
+    const latest = items.map(c => c.syncedAt).filter(Boolean).sort().at(-1);
+    element("updated").textContent = latest ? "Sinhronizacija " + formatTime(latest) : "";
+}
 
-    if (value === false) {
-        return "Ne";
-    }
-
-    return "N/A";
-};
-
-const popupFor = (charger) => {
-    const container = document.createElement("div");
-
-    const title = document.createElement("h3");
-    title.textContent = displayValue(charger.title);
-    container.appendChild(title);
-
+function popup(c) {
+    const box = document.createElement("div");
+    box.append(text("h2", c.title));
     const fields = [
-        ["Adresa", charger.addressLine1],
-        ["Grad", charger.townRaw || charger.town],
-        ["Poštanski broj", charger.postcode],
-        ["Broj priključaka", charger.numberOfPoints],
-        ["Verifikovan", verificationStatus(charger.isRecentlyVerified)],
-        ["ID punjača", charger.chargerId],
+        ["Adresa", c.addressLine1],
+        ["Grad", c.townRaw?.trim() || cityLabel(c.town)],
+        ["Poštanski broj", c.postcode],
+        ["Broj priključaka", c.numberOfPoints],
+        ["Verifikovan", c.isRecentlyVerified == null ? "N/A" : c.isRecentlyVerified ? "Da" : "Ne"],
+        ["Snaga", c.powerKW?.length ? c.powerKW.join(" / ") + " kW" : null],
+        ["Cena (OCM)", c.usageCost],
+        ["ID punjača", c.chargerId]
     ];
-
     for (const [label, value] of fields) {
         const row = document.createElement("div");
-
-        const labelElement = document.createElement("strong");
-        labelElement.textContent = `${label}: `;
-
-        const valueElement = document.createElement("span");
-        valueElement.textContent = displayValue(value);
-
-        row.append(labelElement, valueElement);
-        container.appendChild(row);
+        row.append(text("strong", label + ":"), " ", text("span", value));
+        box.append(row);
     }
-
-    return container;
-};
-
-const showChargers = (data) => {
-    markers.clearLayers();
-
-    const coordinates = [];
-
-    for (const charger of data.chargers) {
-        const position = [
-            charger.latitude,
-            charger.longitude
-        ];
-
-        L.marker(position)
-            .bindPopup(popupFor(charger))
-            .addTo(markers);
-
-        coordinates.push(position);
-    }
-
-    if (coordinates.length === 0) {
-        status.textContent = "Nema pronađenih punjača.";
-        map.setView(SERBIA_CENTER, INITIAL_ZOOM);
-        return;
-    }
-
-    map.fitBounds(coordinates, {
-        padding: [40, 40],
-        maxZoom: 15,
-    });
-
-    status.textContent = `Prikazano ${data.count} punjača`;
-};
-
-const loadChargers = async (town) => {
-    if (!API_URL) {
-        status.textContent = "API adresa nije podešena.";
-        return;
-    }
-
-    if (!town.trim()) {
-        status.textContent = "Unesite naziv grada.";
-        return;
-    }
-
-    status.textContent = "Učitavanje punjača...";
-
-    const url = new URL(`${API_URL}/chargers`);
-    url.searchParams.set("town", town);
-
-    const response = await fetch(url);
-    const data = await response.json();
-
-    if (!response.ok) {
-        throw new Error(data.message || "Greška prilikom pretrage.");
-    }
-
-    showChargers(data);
-};
-
-searchForm.addEventListener("submit", async (event) => {
-    event.preventDefault();
-
-    try {
-        await loadChargers(townInput.value);
-    } catch (error) {
-        status.textContent = `Greška: ${error.message}`;
-        console.error(error);
-    }
-});
-
-if (!API_URL) {
-    status.textContent = "API adresa nije podešena.";
+    const link = text("a", "Navigacija u Google Maps ↗");
+    link.href = "https://www.google.com/maps/dir/?api=1&destination=" +
+        encodeURIComponent(c.latitude + "," + c.longitude);
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    box.append(link);
+    return box;
 }
+
+function addStation(c) {
+    const color = c.isRecentlyVerified ? "" : " other";
+    const marker = L.marker([c.latitude, c.longitude], {
+        title: c.title || "Punjač",
+        icon: L.divIcon({ className: "pin" + color, html: bolt, iconSize: [32,32] })
+    }).bindPopup(() => popup(c), {maxHeight: 235, maxWidth: 250});
+    markers.addLayer(marker);
+
+    const card = document.createElement("button");
+    card.className = "station";
+    const icon = document.createElement("div");
+    icon.className = "symbol" + color;
+    icon.innerHTML = bolt;
+    const info = document.createElement("div");
+    info.append(text("strong", c.title),
+        text("span", [c.addressLine1, cityLabel(c.town)].filter(Boolean).join(", ")),
+        text("span", "Priključci: " + (c.numberOfPoints ?? "N/A") +
+            (c.powerKW?.length ? " · do " + Math.max(...c.powerKW) + " kW" : ""), "meta"));
+    card.append(icon, info, text("b", "›"));
+    marker.on("popupopen", () => {
+        card.classList.add("selected");
+        if (innerWidth > 760) card.scrollIntoView({block:"nearest"});
+    });
+    marker.on("popupclose", () => card.classList.remove("selected"));
+    card.onclick = () => {
+        if (innerWidth <= 760) element("map").scrollIntoView({block:"center"});
+        if (markers.zoomToShowLayer) markers.zoomToShowLayer(marker, () => marker.openPopup());
+        else marker.openPopup();
+    };
+    results.append(card);
+}
+
+function fit() {
+    const bounds = markers.getBounds();
+    if (bounds.isValid()) map.fitBounds(bounds, {animate: false, padding: [44, 52], maxZoom: 15});
+    else map.setView([44.02, 21], 7);
+}
+
+function render() {
+    const visible = current.filter(c => (!verified.checked || c.isRecentlyVerified) &&
+        Number(c.numberOfPoints ?? 0) >= Number(minimum.value));
+    markers.clearLayers();
+    results.replaceChildren();
+    visible.forEach(addStation);
+    results.scrollTop = 0;
+    fit();
+    message.textContent = visible.length ? "Prikazano " + visible.length + " od " +
+        current.length + " · Verifikovano " + visible.filter(c => c.isRecentlyVerified).length :
+        "Nema rezultata za izabrane uslove.";
+}
+
+async function load(query = "", missing = false) {
+    const id = ++requestId;
+    message.textContent = "Učitavanje…";
+    verified.disabled = minimum.disabled = true;
+    try {
+        if (!api) throw new Error("Otvori link koji je ispisala skripta start.sh.");
+        const url = new URL(api + "/chargers");
+        url.searchParams.set(query ? "town" : "all", query || "1");
+        const response = await fetch(url);
+        const data = await response.json();
+        if (id !== requestId) return;
+        if (!response.ok) throw new Error(data.message || "Greška pri pretrazi.");
+        if (!query) {
+            national = data.chargers;
+            buildMenu(national);
+        }
+        cities.value = missing ? "_missing" : data.town || "";
+        current = missing ? national.filter(c => !c.town) : data.chargers;
+        current.sort((a,b) => (a.title || "").localeCompare(b.title || "", "sr-Latn"));
+        render();
+        verified.disabled = minimum.disabled = false;
+    } catch (error) {
+        if (id !== requestId) return;
+        markers.clearLayers();
+        results.replaceChildren();
+        message.textContent = "Greška: " + error.message;
+    }
+}
+
+element("search").onsubmit = event => {
+    event.preventDefault();
+    load(town.value.trim());
+};
+cities.onchange = () => {
+    const missing = cities.value === "_missing";
+    const key = missing ? "" : cities.value;
+    town.value = key ? cityLabel(key) : "";
+    load(key, missing);
+};
+element("reset").onclick = () => {
+    town.value = "";
+    verified.checked = false;
+    minimum.value = "0";
+    load();
+};
+verified.onchange = minimum.onchange = render;
+element("fit").onclick = fit;
+load();

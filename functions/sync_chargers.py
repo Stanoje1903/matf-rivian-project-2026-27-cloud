@@ -1,3 +1,4 @@
+from datetime import datetime, timezone
 import json
 import os
 import urllib.parse
@@ -60,6 +61,10 @@ def to_item(charger):
         "latitude": Decimal(str(latitude)),
         "longitude": Decimal(str(longitude)),
         "numberOfPoints": charger.get("NumberOfPoints"),
+        "usageCost": charger.get("UsageCost"),
+        "powerKW": sorted({c["PowerKW"] for c in charger.get("Connections") or []
+                           if isinstance(c.get("PowerKW"), (int, Decimal))}),
+        "lastVerified": charger.get("DateLastVerified"),
         "isRecentlyVerified": charger.get("IsRecentlyVerified"),
     }
 
@@ -71,6 +76,7 @@ def to_item(charger):
 
 def handler(event, context):
     chargers = fetch_chargers()
+    synced_at = datetime.now(timezone.utc).isoformat()
 
     written = 0
     skipped = 0
@@ -85,6 +91,7 @@ def handler(event, context):
                 skipped += 1
                 continue
 
+            item["syncedAt"] = synced_at
             batch.put_item(Item=item)
             written += 1
 

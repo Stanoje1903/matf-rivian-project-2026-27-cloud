@@ -1,29 +1,50 @@
 <!doctype html>
-<html lang="sr">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>EV punjači u Srbiji</title>
-    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
-    <link rel="stylesheet" href="style.css" />
-  </head>
-  <body>
+<html lang="sr-Latn">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>VoltMap • Punjači u Srbiji</title>
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+  <link rel="stylesheet" href="https://unpkg.com/leaflet.markercluster@1.5.3/dist/MarkerCluster.css">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <aside>
     <header>
-      <h1>EV punjači u Srbiji</h1>
+      <div class="brand"><svg width="38" height="38" viewBox="0 0 40 40" aria-hidden="true">
+        <path fill="#bbf769" d="M3 6h10l8 18 8-18h9L25 35h-9Z"/>
+        <path fill="#bbf769" d="M22 0 14 14h6l-2 7 10-13h-6Z"/>
+      </svg>VoltMap <small>SRBIJA</small></div>
+      <h1>Pronađi punjač</h1>
       <form id="search">
-        <input id="town" type="text" placeholder="Grad, npr. Beograd" value="Beograd" />
+        <input id="town" aria-label="Grad ili opština" placeholder="Grad ili opština" autocomplete="off" required>
         <button>Pretraži</button>
       </form>
-      <p id="status"></p>
+      <div class="row">
+        <select id="cities" aria-label="Izaberi grad"><option value="">Cela Srbija</option></select>
+        <button id="reset">Poništi filtere</button>
+      </div>
     </header>
-
-    <main id="map"></main>
-
-    <footer>
-      Podaci: <a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map</a>
-    </footer>
-
-    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
-    <script src="app.js"></script>
-  </body>
+    <div class="filters">
+      <label><input type="checkbox" id="verified"> Samo verifikovani</label>
+      <select id="minimum" aria-label="Najmanji broj priključaka">
+        <option value="0">Svi priključci</option>
+        <option value="2">2+ priključka</option>
+        <option value="4">4+ priključka</option>
+        <option value="6">6+ priključaka</option>
+      </select>
+    </div>
+    <div id="status" role="status">Učitavanje…</div>
+    <div id="results" aria-label="Lista punjača"></div>
+    <footer><a href="https://openchargemap.org" target="_blank" rel="noopener">Open Charge Map ↗</a><span id="updated"></span></footer>
+  </aside>
+  <main>
+    <div id="map" aria-label="Mapa punjača u Srbiji"></div>
+    <button id="fit">Prikaži rezultate na mapi</button>
+    <div class="legend"><i></i>Verifikovan <i class="other"></i>Ostali</div>
+  </main>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+  <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+  <script src="app.js"></script>
+</body>
 </html>

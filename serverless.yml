@@ -23,6 +23,7 @@ provider:
           Action:
             - dynamodb:BatchWriteItem
             - dynamodb:Query
+            - dynamodb:Scan
           Resource:
             - !GetAtt ChargersTable.Arn
             - !Join ["/", [!GetAtt ChargersTable.Arn, "index", "*"]]
