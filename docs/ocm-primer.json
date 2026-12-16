@@ -1,0 +1,82 @@
+[
+  {
+    "IsRecentlyVerified": true,
+    "DateLastVerified": "2026-11-04T22:35:00Z",
+    "ID": 513286,
+    "UUID": "4BC80E55-676D-497E-B00B-17FD4461F9FE",
+    "DataProviderID": 1,
+    "OperatorID": 1,
+    "UsageTypeID": 1,
+    "UsageCost": "free",
+    "AddressInfo": {
+      "ID": 513675,
+      "Title": "Lidl",
+      "AddressLine1": "Иво Андрић",
+      "AddressLine2": "Лиман",
+      "Town": "Novi Sad ",
+      "Postcode": "21102",
+      "CountryID": 199,
+      "Latitude": 45.23634488277611,
+      "Longitude": 19.826331569066042,
+      "DistanceUnit": 0
+    },
+    "Connections": [
+      {
+        "ID": 885742,
+        "ConnectionTypeID": 33,
+        "StatusTypeID": 50,
+        "Quantity": 2,
+        "Comments": "Besplatan punjač ispred prodavnice LIDL"
+      }
+    ],
+    "NumberOfPoints": 1,
+    "StatusTypeID": 50,
+    "DateLastStatusUpdate": "2026-11-04T22:35:00Z",
+    "DataQualityLevel": 1,
+    "DateCreated": "2026-11-04T22:35:00Z",
+    "SubmissionStatusTypeID": 200
+  },
+  {
+    "IsRecentlyVerified": true,
+    "DateLastVerified": "2026-11-01T10:05:00Z",
+    "ID": 513127,
+    "UUID": "73B862C4-81FE-49A5-94E8-3E9500E77EA7",
+    "DataProviderID": 1,
+    "OperatorID": 1,
+    "UsageTypeID": 4,
+    "UsageCost": "Free of charge",
+    "AddressInfo": {
+      "ID": 513516,
+      "Title": "Čačak Istok (Naplatna Stanica)",
+      "AddressLine1": "VCX5+C9",
+      "Town": "Baluga",
+      "CountryID": 199,
+      "Latitude": 43.898747390793936,
+      "Longitude": 20.408216228294,
+      "DistanceUnit": 0
+    },
+    "Connections": [
+      {
+        "ID": 885050,
+        "ConnectionTypeID": 33,
+        "StatusTypeID": 150,
+        "CurrentTypeID": 30,
+        "Quantity": 4
+      },
+      {
+        "ID": 885051,
+        "ConnectionTypeID": 25,
+        "StatusTypeID": 150,
+        "CurrentTypeID": 20,
+        "Quantity": 2
+      }
+    ],
+    "NumberOfPoints": 1,
+    "GeneralComments": "Orion eMobility",
+    "StatusTypeID": 150,
+    "DateLastStatusUpdate": "2026-11-01T10:05:00Z",
+    "DataQualityLevel": 1,
+    "DateCreated": "2026-11-01T10:05:00Z",
+    "SubmissionStatusTypeID": 200
+  }
+]
