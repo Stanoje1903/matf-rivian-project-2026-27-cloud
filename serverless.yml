@@ -39,6 +39,14 @@ custom:
     host: http://ministack
     edgePort: 4566
 
+functions:
+  syncChargers:
+    handler: functions/sync_chargers.handler
+    timeout: 120
+    memorySize: 256
+    environment:
+      OCM_API_KEY: ${env:OCM_API_KEY}
+
 resources:
   Resources:
     ChargersTable:
