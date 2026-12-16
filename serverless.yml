@@ -9,6 +9,9 @@ provider:
   runtime: python3.11
   region: us-east-1
   stage: local
+  
+  httpApi:
+    cors: true
 
   environment:
     TABLE_NAME: chargers-${sls:stage}
@@ -48,6 +51,15 @@ functions:
       OCM_API_KEY: ${env:OCM_API_KEY}
     events:
       - schedule: rate(24 hours)
+
+  getChargers:
+    handler: functions/get_chargers.handler
+    timeout: 15
+    memorySize: 128
+    events:
+      - httpApi:
+          path: /chargers
+          method: GET
 
 resources:
   Resources:
