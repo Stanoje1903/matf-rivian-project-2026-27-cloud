@@ -5,3 +5,6 @@ node_modules/
 resenje/
 VODIC.md
 PROJEKAT2026.md
+
+__pycache__/
+*.pyc
