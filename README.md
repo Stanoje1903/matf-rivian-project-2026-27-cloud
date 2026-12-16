@@ -4,7 +4,7 @@ Interaktivna mapa punjača za električna vozila u Srbiji. Projekat iz predmeta 
 
 ## Pokretanje na Ubuntu sistemu
 
-Potrebni su Bash, aktivan Docker sa Compose v2 koji podržava opciju `--wait`, Chrome ili Firefox i pristup internetu. Portovi 4566 i 4577 treba da budu slobodni. Node i Serverless se pokreću kroz kontejnere. Koristi se lokalni emulator MiniStack sa probnim AWS pristupnim podacima. Pravi AWS nalog nije potreban.
+Potrebni su Git, Bash, aktivan Docker sa Compose v2 koji podržava opciju `--wait`, Chrome ili Firefox i pristup internetu. Portovi 4566 i 4577 na 127.0.0.1 treba da budu slobodni. Projekat koristi isto Compose ime hello-lambda kao vežbe, pa ne treba istovremeno pokretati oba okruženja. Node i Serverless se pokreću kroz kontejnere. Koristi se lokalni emulator MiniStack sa probnim AWS pristupnim podacima. Pravi AWS nalog nije potreban.
 
 1. Klonirati repozitorijum i ući u njegov korenski direktorijum.
 
@@ -33,14 +33,30 @@ Potrebni su Bash, aktivan Docker sa Compose v2 koji podržava opciju `--wait`, C
 
 4. Zaustaviti okruženje komandom `./stop.sh`. MiniStack čuva stanje u memoriji. Sledeće pokretanje skripte ponovo kreira resurse i učitava podatke.
 
-## Arhitektura i pretraga
+## Tok podataka
 
-- EventBridge pokreće Python funkciju syncChargers na 24 sata dok okruženje radi. Funkcija čita podatke iz OCM-a i grupno upisuje zapise u DynamoDB po ključu chargerId. Prilikom upisa i pretrage koristi se ista normalizacija grada. Postojeći zapisi se ažuriraju, a lokacije nestale iz izvora još se ne brišu automatski.
-- API Gateway prosleđuje zahteve funkciji getChargers. Za `GET /chargers?town=Beograd` koristi se Query nad indeksom TownIndex. Za `GET /chargers?all=1` koristi se Scan cele tabele sa paginacijom jer mapa Srbije uključuje sve lokacije, čak i one bez grada. Ovo odgovara malom skupu podataka za jednu zemlju. Bez oba parametra API vraća HTTP 400.
-- S3 poslužuje HTML, CSS i JavaScript. Leaflet i Leaflet.markercluster se učitavaju sa unpkg. Lista gradova prikazuje broj lokacija pre primene filtera. Filteri u browseru menjaju kartice i markere zajedno. Neke opštine su u izvoru navedene kao samostalni gradovi.
-- Osnovu projekta čine [materijali sa vežbi](https://github.com/filhebriv/matf26-materijali/tree/main/PROJEKAT). Specifikacija je u [projekat.pdf](projekat.pdf).
+1. Pri pokretanju skripta poziva Lambda funkciju `syncChargers`. EventBridge zatim pokreće istu funkciju na 24 sata dok MiniStack radi. Funkcija čita OCM lokacije u Srbiji i grupno ih upisuje u DynamoDB po ključu `chargerId`.
+2. S3 poslužuje HTML, CSS i JavaScript. Skripta za otpremanje pronalazi adresu API Gateway-a i dodaje je u link stranice. Leaflet i Leaflet.markercluster se učitavaju sa unpkg. OpenStreetMap obezbeđuje kartografsku podlogu.
+3. API Gateway prosleđuje GET zahteve funkciji `getChargers`. Ona vraća JSON sa poljima `town`, `count` i `chargers`. Oba načina čitanja prate `LastEvaluatedKey` sve do poslednje strane.
 
-## Razvoj i provera
+| Zahtev | Očekivano ponašanje |
+| --- | --- |
+| `GET /chargers?town=Beograd` | Query nad indeksom TownIndex nakon normalizacije naziva |
+| `GET /chargers?town=Zemun` | Upit za ključ zemun i izdvajanje Zemuna iz rezultata za beograd |
+| `GET /chargers?all=1` | Scan male nacionalne tabele, uključujući lokacije bez grada |
+| `GET /chargers` | HTTP 400 jer nije izabran način pretrage |
+| `GET /chargers?town=NepostojeciGrad` | HTTP 200 sa praznom listom |
+
+Podaci na mapi predstavljaju lokacije. Broj priključaka preuzet je iz OCM polja `NumberOfPoints`. Oznaka verifikacije koristi `IsRecentlyVerified`. Nepoznate vrednosti u prozoru imaju oznaku N/A. Kod boje markera „Ostali” uključuje i lokacije bez podatka o verifikaciji.
+
+### Gradovi i ograničenja podataka
+
+- Ista normalizacija pri upisu i čitanju obrađuje ćirilicu, latinicu, razmake i alternativne nazive. Prepoznate beogradske opštine sa poštanskim brojem 11xxx ulaze i u rezultate grada i u rezultate svoje opštine. Te brojeve ne treba sabirati.
+- Ako nedostaje grad, koristi se poznat naziv iza Stop Shop ili poštanski broj 11xxx. Preostale lokacije bez grada dostupne su preko opcije Bez grada. Ova pravila ne određuju administrativne granice iz koordinata.
+- Padajuća lista i vreme sinhronizacije se obnavljaju pri učitavanju cele zemlje. Brojevi pored gradova prethode lokalnom filtriranju. Filteri menjaju listu i markere zajedno.
+- Ako lokacija nedostaje pri prihvaćenim proverama udaljenim najmanje 24 sata, skriva se iz rezultata. Povratak u izvor ponovo je aktivira. Prazan odgovor, dostignut limit, preskočeni zapisi, dupli ID ili izostanak preko 10% aktivnih lokacija sprečavaju označavanje nestalih lokacija. Ovo je procena jer izvor ne potvrđuje potpunost skupa. Gašenje MiniStack-a briše i ovu lokalnu istoriju.
+
+## Provera i održavanje
 
 | Komanda | Rezultat |
 | --- | --- |
@@ -50,3 +66,25 @@ Potrebni su Bash, aktivan Docker sa Compose v2 koji podržava opciju `--wait`, C
 | `./bin/npm run logs -- syncChargers` | Prikazuje logove sinhronizacije |
 
 Proveriti da se na početku prikazuje cela Srbija. Uporediti pretrage Beograd i БЕОГРАД. Izabrati grad, uključiti oba filtera i otvoriti karticu iz liste. Proveriti detalje i link za navigaciju. Poništavanjem filtera vraća se nacionalni prikaz.
+
+### Automatizovani testovi
+
+Za opcione testove potreban je Python 3.11 ili 3.12 sa modulom venv. Iz korena repozitorijuma pokrenuti sledeće komande.
+
+```bash
+python3 -m venv .venv
+.venv/bin/python -m pip install -r tests/requirements.txt
+.venv/bin/python -m unittest discover -s tests -v
+```
+
+Testovi koriste Moto, šemu tabele iz serverless.yml i probne podatke. Ne zahtevaju ključ, Docker ili pravi AWS nalog. Proveravaju obradu gradova, duplikate pri ponovnom upisu, paginaciju, pogrešne koordinate i postupanje sa nestalim lokacijama.
+
+### Česti problemi
+
+- Ako je API adresa zastarela, koristiti najnoviji Application URL iz ispisa komande za upload. Izbegavati direktno otvaranje index.html preko file protokola.
+- Ako sinhronizacija ne uspe, proveriti internet, lokalni ključ i logove. Ne objavljivati sadržaj .env, .serverless ili konfiguraciju okruženja Lambda funkcije.
+- Za proveru servisa koristiti `docker compose ps`. Ako su podaci prazni nakon restarta MiniStack-a, pokrenuti `./start.sh`.
+
+Okruženje je namenjeno lokalnim vežbama. CORS je otvoren, a statičkom sadržaju dozvoljen je javni pristup čitanjem u emulatoru. Serverless Framework v3 i njegove razvojne zavisnosti imaju poznate prijave iz npm audit. Pre eventualnog produkcionog postavljanja treba ažurirati alatke, proveriti dozvole i ograničiti porekla zahteva.
+
+[Materijali sa vežbi](https://github.com/filhebriv/matf26-materijali/tree/main/PROJEKAT) · [Specifikacija projekta](projekat.pdf)

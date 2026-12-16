@@ -24,7 +24,6 @@ const markers = L.markerClusterGroup ? L.markerClusterGroup({
 markers.addTo(map);
 
 let current = [];
-let national = null;
 let requestId = 0;
 const names = new Map();
 
@@ -52,8 +51,11 @@ function buildMenu(items) {
     for (const c of items) {
         const key = c.town || "_missing";
         counts.set(key, (counts.get(key) || 0) + 1);
-        const raw = c.townRaw?.trim();
-        if (raw && /[čćđžš]/i.test(raw) && !/municipality/i.test(raw)) names.set(key, raw);
+        if (c.townLabel) names.set(key, c.townLabel);
+        if (c.district) {
+            counts.set(c.district, (counts.get(c.district) || 0) + 1);
+            names.set(c.district, c.districtLabel);
+        }
     }
     names.set("_missing", "Bez grada");
     cities.replaceChildren(new Option("Cela Srbija (" + items.length + ")", ""));
@@ -65,17 +67,27 @@ function buildMenu(items) {
     element("updated").textContent = latest ? "Sinhronizacija " + formatTime(latest) : "";
 }
 
+function locationName(c) {
+    const city = c.townLabel || cityLabel(c.town);
+    return c.districtLabel ? city + " · " + c.districtLabel : city;
+}
+
+function price(value) {
+    return /^(free|free of charge|besplatno)[.!]?$/i.test(String(value).trim())
+        ? "Besplatno" : value;
+}
+
 function popup(c) {
     const box = document.createElement("div");
     box.append(text("h2", c.title));
     const fields = [
         ["Adresa", c.addressLine1],
-        ["Grad", c.townRaw?.trim() || cityLabel(c.town)],
+        ["Grad", locationName(c)],
         ["Poštanski broj", c.postcode],
         ["Broj priključaka", c.numberOfPoints],
         ["Verifikovan", c.isRecentlyVerified == null ? "N/A" : c.isRecentlyVerified ? "Da" : "Ne"],
         ["Snaga", c.powerKW?.length ? c.powerKW.join(" / ") + " kW" : null],
-        ["Cena (OCM)", c.usageCost],
+        ["Cena (OCM)", price(c.usageCost)],
         ["ID punjača", c.chargerId]
     ];
     for (const [label, value] of fields) {
@@ -107,7 +119,7 @@ function addStation(c) {
     icon.innerHTML = bolt;
     const info = document.createElement("div");
     info.append(text("strong", c.title),
-        text("span", [c.addressLine1, cityLabel(c.town)].filter(Boolean).join(", ")),
+        text("span", [c.addressLine1, locationName(c)].filter(Boolean).join(", ")),
         text("span", "Priključci: " + (c.numberOfPoints ?? "N/A") +
             (c.powerKW?.length ? " · do " + Math.max(...c.powerKW) + " kW" : ""), "meta"));
     card.append(icon, info, text("b", "›"));
@@ -140,7 +152,7 @@ function render() {
     fit();
     message.textContent = visible.length ? "Prikazano " + visible.length + " od " +
         current.length + " · Verifikovano " + visible.filter(c => c.isRecentlyVerified).length :
-        "Nema rezultata za izabrane uslove.";
+        "Prikazano 0 od " + current.length + " · Nema rezultata.";
 }
 
 async function load(query = "", missing = false) {
@@ -156,25 +168,32 @@ async function load(query = "", missing = false) {
         if (id !== requestId) return;
         if (!response.ok) throw new Error(data.message || "Greška pri pretrazi.");
         if (!query) {
-            national = data.chargers;
-            buildMenu(national);
+            buildMenu(data.chargers);
         }
         cities.value = missing ? "_missing" : data.town || "";
-        current = missing ? national.filter(c => !c.town) : data.chargers;
+        current = missing ? data.chargers.filter(c => !c.town) : data.chargers;
         current.sort((a,b) => (a.title || "").localeCompare(b.title || "", "sr-Latn"));
         render();
-        verified.disabled = minimum.disabled = false;
     } catch (error) {
         if (id !== requestId) return;
+        current = [];
         markers.clearLayers();
         results.replaceChildren();
         message.textContent = "Greška: " + error.message;
+    } finally {
+        if (id === requestId) verified.disabled = minimum.disabled = false;
     }
 }
 
 element("search").onsubmit = event => {
     event.preventDefault();
-    load(town.value.trim());
+    const query = town.value.trim();
+    if (!query) {
+        town.value = "";
+        town.reportValidity();
+        return;
+    }
+    load(query);
 };
 cities.onchange = () => {
     const missing = cities.value === "_missing";
@@ -188,6 +207,8 @@ element("reset").onclick = () => {
     minimum.value = "0";
     load();
 };
-verified.onchange = minimum.onchange = render;
+verified.onchange = minimum.onchange = () => {
+    if (current.length) render();
+};
 element("fit").onclick = fit;
 load();

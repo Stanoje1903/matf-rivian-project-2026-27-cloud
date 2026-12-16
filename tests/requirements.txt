@@ -1,0 +1,2 @@
+moto[dynamodb]==5.2.7
+PyYAML>=6,<7

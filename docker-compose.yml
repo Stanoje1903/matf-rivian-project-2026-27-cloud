@@ -36,7 +36,7 @@ services:
   ministack:
     image: ministackorg/ministack:1.5.41
     ports:
-      - "4566:4566"
+      - "127.0.0.1:4566:4566"
     environment:
       SERVICES: cloudformation,lambda,s3,iam,logs,sts,secretsmanager,apigateway,dynamodb,events
       LOG_LEVEL: INFO
@@ -51,7 +51,7 @@ services:
   stackdeck:
     image: ghcr.io/liammizrahi/stackdeck:26.0.4
     ports:
-      - "4577:4577"
+      - "127.0.0.1:4577:4577"
     environment:
       AWS_ENDPOINT_URL: http://ministack:4566
       AWS_REGION: us-east-1

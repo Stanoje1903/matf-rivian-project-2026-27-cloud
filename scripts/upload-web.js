@@ -47,6 +47,7 @@ async function uploadDirectory(directory, prefix = "") {
     });
 
     for (const entry of entries) {
+        if (entry.name.startsWith(".")) continue;
         const filePath = `${directory}/${entry.name}`;
         const key = `${prefix}${entry.name}`;
 
@@ -61,8 +62,8 @@ async function uploadDirectory(directory, prefix = "") {
 
         const extension = extname(entry.name).toLowerCase();
 
-        const contentType =
-            CONTENT_TYPES[extension] || "application/octet-stream";
+        if (!Object.hasOwn(CONTENT_TYPES, extension)) continue;
+        const contentType = CONTENT_TYPES[extension];
 
         await s3.send(
             new PutObjectCommand({
